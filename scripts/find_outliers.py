@@ -220,7 +220,8 @@ def add_openings(results, lang):
                 snippets = best.fetch()
             except Exception as error:  # the library raises many types; none should lose the ranking
                 if type(error).__name__ in ("IpBlocked", "RequestBlocked"):
-                    return "Openings stopped: YouTube is blocking caption requests from this network."
+                    return ("Openings stopped: YouTube is blocking caption requests from this network. "
+                            "That is usual on cloud servers; run this on your own computer to read openings.")
                 missing += 1
                 continue
             words = " ".join(s.text.replace("\n", " ") for s in snippets if s.start < OPENING_SECONDS[fmt])

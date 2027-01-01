@@ -60,7 +60,7 @@ pip install youtube-transcript-api
 python3 scripts/find_outliers.py "street food dhaka" "ঢাকার স্ট্রিট ফুড" --region BD --lang bn --openings
 ```
 
-`youtube-transcript-api` YouTube-এর অফিসিয়াল টুল নয়। কিছু নেটওয়ার্কে YouTube এটা আটকে দেয়; তখনও ভিডিওর তালিকা ঠিকই পাবেন।
+`youtube-transcript-api` YouTube-এর অফিসিয়াল টুল নয়। YouTube বেশিরভাগ ক্লাউড সার্ভার থেকে এটা আটকে দেয়, তাই ভিডিওর প্রথম কথাগুলো সাধারণত শুধু নিজের কম্পিউটারে Claude Code চালালে পড়া যায়। claude.ai বা ক্লাউড সেশনে এটা ছাড়াই ভিডিওর তালিকা পাবেন।
 
 ## সীমাবদ্ধতা
 
