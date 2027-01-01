@@ -23,6 +23,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 API_BASE = "https://youtube.googleapis.com/youtube/v3/"
@@ -210,7 +211,7 @@ def add_openings(results, lang):
         return "Openings skipped: run `pip install youtube-transcript-api` first."
     api = YouTubeTranscriptApi()
     languages = list(dict.fromkeys([lang or "en", "en", "bn", "hi"]))
-    missing = 0
+    failures = Counter()
     for fmt, videos in results.items():
         for video in videos:
             try:
@@ -222,11 +223,15 @@ def add_openings(results, lang):
                 if type(error).__name__ in ("IpBlocked", "RequestBlocked"):
                     return ("Openings stopped: YouTube is blocking caption requests from this network. "
                             "That is usual on cloud servers; run this on your own computer to read openings.")
-                missing += 1
+                failures[type(error).__name__] += 1
                 continue
             words = " ".join(s.text.replace("\n", " ") for s in snippets if s.start < OPENING_SECONDS[fmt])
             video["opening"] = words.strip()
-    return f"{missing} video(s) had no readable captions." if missing else None
+    if not failures:
+        return None
+    # Name the cause: "no captions" and "the network refused" call for different next steps.
+    causes = ", ".join(f"{name} x{count}" for name, count in failures.most_common())
+    return f"Openings could not be read for {sum(failures.values())} video(s): {causes}."
 
 
 def one_line(text):

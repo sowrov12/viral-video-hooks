@@ -160,6 +160,16 @@ class OutlierTest(unittest.TestCase):
         self.assertIn("20.0x", out)
         self.assertIn("blocking caption requests", out)
 
+    def test_caption_failures_name_their_cause(self):
+        class TranscriptsDisabled(Exception):
+            pass
+
+        def disabled(vid):
+            raise TranscriptsDisabled
+        with self.fake_captions(disabled):
+            _, out, _ = self.run_main("food", "--openings")
+        self.assertIn("for 2 video(s): TranscriptsDisabled x2.", out)
+
     def test_durations(self):
         self.assertEqual([find_outliers.parse_duration(d) for d in ("PT45S", "PT3M", "PT1H2M3S", "P1DT1S", "P0D", None)],
                          [45, 180, 3723, 86401, 0, 0])
