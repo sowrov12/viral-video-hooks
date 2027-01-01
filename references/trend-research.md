@@ -24,6 +24,8 @@ python3 [skill folder]/scripts/find_outliers.py "ফ্রিজ পরিষ্
 - If there are few results, widen in this order: broader query, `--days 180`, `--min-views 3000`, `--min-score 1.5`, then drop `--region`.
 - `--order relevance` finds smaller channels that `viewCount` hides.
 - Each query uses one search call for short-form and two for long-form. The default allowance is 100 search calls a day, so three queries on `both` use nine.
+- Search matches loosely, so drop results from another topic, country or language before you look for patterns.
+- Scores are times the channel's median. Read anything above about 10x as "far above normal" rather than comparing 90x with 120x.
 - Videos up to three minutes count as short, because the API does not mark Shorts.
 - Exit code 3 means no key, and 2 means an API error such as a used-up quota. Move to route 2 and tell the user in one line.
 - YouTube blocks caption requests from most cloud servers, so `--openings` usually works only on the user's own computer, not in claude.ai or a cloud session. The ranking is unaffected.

@@ -48,6 +48,7 @@ git clone https://github.com/sowrov12/viral-video-hooks ~/.claude/skills/viral-v
 
 1. [Google Cloud Console](https://console.cloud.google.com/)-এ একটা প্রজেক্ট খুলে **YouTube Data API v3** চালু করুন।
 2. একটা API key বানিয়ে `YOUTUBE_API_KEY` নামে environment variable হিসেবে রাখুন। key কখনো রেপোতে রাখবেন না।
+   Claude Code-এর ক্লাউড সেশনে key রাখুন **Network secrets**-এ (host `youtube.googleapis.com`, header `X-goog-api-key`), আর `YOUTUBE_API_KEY`-তে দিন যেকোনো লেখা, যেমন `placeholder`। আসল key-টা অনুরোধের সময় নিজে থেকে বসে যায়।
 3. ভাইরাল ভিডিওর প্রথম কথাগুলোও পড়তে চাইলে:
 
 ```bash

@@ -24,6 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 API_BASE = "https://youtube.googleapis.com/youtube/v3/"
@@ -35,7 +36,11 @@ SEARCH_DURATIONS = {"short": ["short"], "long": ["medium", "long"]}
 MIN_BASELINE_VIDEOS = 5
 # Uploads younger than this are still collecting views and would drag the median down.
 BASELINE_MIN_AGE_DAYS = 7
+# On a channel that usually gets 100 views, any lucky push looks like a 500x hit.
+# Scores treat a smaller median as this many views so such channels do not fill the list.
+MEDIAN_FLOOR = 1000
 MAX_PER_CHANNEL = 2
+PARALLEL_CALLS = 8
 
 EXIT_API_ERROR = 2
 EXIT_NO_KEY = 3
@@ -105,12 +110,13 @@ def search_ids(query, fmt, args, now, key):
 def fetch_videos(ids, key):
     videos = {}
     for batch in chunks(list(dict.fromkeys(ids))):
-        data = call_api("videos", {"part": "snippet,statistics,contentDetails", "id": ",".join(batch)}, key)
+        data = call_api("videos", {"part": "snippet,statistics,contentDetails,liveStreamingDetails", "id": ",".join(batch)}, key)
         for item in data.get("items", []):
             snippet, views = item["snippet"], item.get("statistics", {}).get("viewCount")
             seconds = parse_duration(item.get("contentDetails", {}).get("duration"))
-            # Hidden view counts, live streams and premieres cannot be compared fairly.
-            if views is None or seconds == 0 or snippet.get("liveBroadcastContent", "none") != "none":
+            # Hidden view counts cannot be compared. Streams, including finished ones, have no written
+            # opening; the API does not separate them from premieres, so those are dropped too.
+            if views is None or seconds == 0 or "liveStreamingDetails" in item:
                 continue
             videos[item["id"]] = {
                 "id": item["id"],
@@ -162,20 +168,24 @@ def baseline(video, uploads, now):
 
 def find_outliers(args, key, now):
     formats = ["short", "long"] if args.format == "both" else [args.format]
-    ids = [vid for query in args.queries for fmt in formats for vid in search_ids(query, fmt, args, now, key)]
+    searches = [(query, fmt) for query in args.queries for fmt in formats]
+    with ThreadPoolExecutor(PARALLEL_CALLS) as pool:
+        ids = [vid for found in pool.map(lambda s: search_ids(*s, args, now, key), searches) for vid in found]
     found = [v for v in fetch_videos(ids, key).values() if v["format"] in formats and v["views"] >= args.min_views]
     found.sort(key=lambda v: v["views"], reverse=True)
 
     channel_ids = list(dict.fromkeys(v["channel_id"] for v in found))[:args.max_channels]
     channels = fetch_channels(channel_ids, key)
-    uploads = {cid: fetch_recent_uploads(info["uploads"], key) for cid, info in channels.items() if info["uploads"]}
+    playlists = {cid: info["uploads"] for cid, info in channels.items() if info["uploads"]}
+    with ThreadPoolExecutor(PARALLEL_CALLS) as pool:
+        uploads = dict(zip(playlists, pool.map(lambda playlist: fetch_recent_uploads(playlist, key), playlists.values())))
 
     scored, no_baseline = [], 0
     for video in found:
         if video["channel_id"] not in uploads:
             continue
         median = baseline(video, uploads[video["channel_id"]], now)
-        if not median:
+        if median is None:
             no_baseline += 1
             continue
         age_days = max((now - parse_time(video["published"])).days, 1)
@@ -184,7 +194,7 @@ def find_outliers(args, key, now):
             "url": f"https://www.youtube.com/watch?v={video['id']}",
             "subscribers": channels[video["channel_id"]]["subscribers"],
             "channel_median": int(median),
-            "score": round(video["views"] / median, 1),
+            "score": round(video["views"] / max(median, MEDIAN_FLOOR), 1),
             "views_per_day": video["views"] // age_days,
         })
 
@@ -256,6 +266,7 @@ def to_markdown(report):
         lines.append("")
     lines.append(f"Checked {report['checked']} videos; {report['no_baseline']} skipped because the channel has "
                  f"fewer than {MIN_BASELINE_VIDEOS} comparable uploads.")
+    lines.append(f"Scores treat a channel median under {MEDIAN_FLOOR:,} views as {MEDIAN_FLOOR:,}.")
     lines.append("A high score says the video beat its channel's norm, not that the hook was the reason.")
     if report.get("note"):
         lines.append(report["note"])

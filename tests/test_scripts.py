@@ -21,14 +21,15 @@ import find_outliers  # noqa: E402
 NOW = datetime.now(timezone.utc)
 
 
-def video(vid, channel, views, duration="PT45S", age=30, live="none"):
+def video(vid, channel, views, duration="PT45S", age=30, live=False):
     return {
         "id": vid,
         "snippet": {
             "title": f"Title {vid}", "channelTitle": f"Name {channel}", "channelId": channel,
-            "publishedAt": (NOW - timedelta(days=age)).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveBroadcastContent": live},
+            "publishedAt": (NOW - timedelta(days=age)).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveBroadcastContent": "none"},
         "statistics": {} if views is None else {"viewCount": str(views)},
         "contentDetails": {"duration": duration},
+        **({"liveStreamingDetails": {}} if live else {}),
     }
 
 
@@ -37,7 +38,7 @@ class FakeYouTube(BaseHTTPRequestHandler):
 
     videos = {v["id"]: v for v in [
         video("hit", "small", 200_000), video("usual", "big", 2_000_000), video("newbie", "new", 90_000),
-        video("live", "small", 500_000, live="live"), video("hidden", "small", None),
+        video("live", "small", 500_000, live=True), video("hidden", "small", None),
         video("longhit", "small", 120_000, "PT12M3S"),
         *[video(f"s{i}", "small", 10_000) for i in range(6)],
         *[video(f"sl{i}", "small", 40_000, "PT10M") for i in range(6)],
@@ -107,6 +108,13 @@ class OutlierTest(unittest.TestCase):
         self.assertEqual([v["id"] for v in report["results"]["short"]], ["hit"])
         self.assertEqual(report["results"]["short"][0]["score"], 20.0)
         self.assertEqual(report["no_baseline"], 1)
+
+    def test_tiny_channels_do_not_get_huge_scores(self):
+        tiny = {v["id"]: v for v in [video("lucky", "tiny", 50_000), *[video(f"t{i}", "tiny", 100) for i in range(6)]]}
+        with mock.patch.object(FakeYouTube, "videos", tiny), mock.patch.object(FakeYouTube, "search", ["lucky"]):
+            _, out, _ = self.run_main("food", "--format", "short", "--json")
+        found = json.loads(out)["results"]["short"][0]
+        self.assertEqual((found["channel_median"], found["score"]), (100, 50.0))
 
     def test_long_videos_use_a_long_baseline(self):
         _, out, _ = self.run_main("food", "--format", "long", "--json")
